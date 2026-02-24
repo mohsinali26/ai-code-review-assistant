@@ -1,7 +1,11 @@
 import streamlit as st
-import openai
+from openai import OpenAI
 import json
 import os
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 st.set_page_config(page_title="AI Code Review Assistant", layout="wide")
 
@@ -11,24 +15,62 @@ st.write(
     "Focuses on architecture, concurrency, maintainability, testability, and performance."
 )
 
-openai.api_key = os.getenv("OPENAI_API_KEY")
+# OpenAI Client Initialization
+client = OpenAI(
+    api_key=os.getenv("OPENAI_API_KEY")
+)
 
+
+# -----------------------------
+# Safe JSON Parsing Helper
+# -----------------------------
+def safe_json_parse(text):
+    try:
+        return json.loads(text)
+    except:
+        return {
+            "architecture_issues": [],
+            "concurrency_risks": [],
+            "maintainability_improvements": [],
+            "testability_concerns": [],
+            "performance_observations": [],
+            "positive_note": "Review generated but parsing fallback activated."
+        }
+
+
+# -----------------------------
+# UI Input
+# -----------------------------
 code_input = st.text_area("Paste Kotlin Code Here", height=300)
 
+# -----------------------------
+# Review Button Action
+# -----------------------------
 if st.button("Review Code"):
 
     if not code_input.strip():
         st.warning("Please paste Kotlin code before reviewing.")
+
     else:
+
         prompt = f"""
 You are a senior Android architect reviewing production Kotlin code.
 
 Analyze the following snippet.
 
-Return output strictly in this JSON format:
+Return output strictly in JSON format.
+
+Include severity classification.
+
+Format:
 
 {{
-  "architecture_issues": [],
+  "architecture_issues": [
+    {{
+      "issue": "",
+      "severity": "High|Medium|Low"
+    }}
+  ],
   "concurrency_risks": [],
   "maintainability_improvements": [],
   "testability_concerns": [],
@@ -38,25 +80,29 @@ Return output strictly in this JSON format:
 
 Rules:
 - Maximum 2 items per array
-- Each item under 20 words
-- Be precise and actionable
-- Do not assume missing context
-- If no issues, return empty array
+- Each description under 20 words
+- Do not hallucinate missing context
+- If no issues exist, return empty arrays
 
 Code:
 {code_input}
 """
 
         try:
-            response = openai.ChatCompletion.create(
+            response = client.chat.completions.create(
                 model="gpt-4o-mini",
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.2,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                temperature=0.2
             )
 
-            result = response["choices"][0]["message"]["content"]
+            result = response.choices[0].message.content
 
-            parsed = json.loads(result)
+            parsed = safe_json_parse(result)
 
             st.subheader("Review Results")
 
